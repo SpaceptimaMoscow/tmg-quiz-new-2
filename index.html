@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Тест для техников</title>
+  <style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;margin:0;background:#fafafa;color:#111}
+  .container{max-width:900px;margin:24px auto;padding:0 16px}.card{background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.06);padding:18px;margin:12px 0}
+  .btn{background:#0ea5e9;color:#fff;border:none;border-radius:10px;padding:10px 14px;cursor:pointer}.btn:disabled{opacity:.5;cursor:not-allowed}
+  .note{color:#666;font-size:14px}.hidden{display:none}</style>
+</head>
+<body>
+<div class="container">
+  <h1>Тест для техников</h1>
+  <div id="page-welcome" class="card">
+    <p>Заполните контакты и начните тест.</p>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+      <label>ФИО <input id="fio" required placeholder="Иван Иванов" style="width:100%"></label>
+      <label>Телефон <input id="phone" placeholder="+7 900 000-00-00" style="width:100%"></label>
+      <label>Email <input id="email" type="email" required placeholder="name@example.com" style="width:100%"></label>
+    </div>
+    <div style="margin-top:16px"><button id="btnStart" class="btn">Начать тест</button></div>
+  </div>
+  <div id="page-quiz" class="card hidden">
+    <div id="quiz"></div>
+    <div style="margin-top:12px">
+      <button id="btnFinish" class="btn">Завершить тест</button>
+      <span id="sendStatus" class="note" style="margin-left:10px"></span>
+    </div>
+  </div>
+  <div id="result" class="card hidden"></div>
+</div>
+<script>
+const QUESTIONS=[
+{q:'Какой порт обычно используется для SMTP с STARTTLS?',options:['25','465','587','993'],correct:2,hint:'STARTTLS как правило 587'},
+{q:'Сколько будет 2+2?',options:['3','4','5','22'],correct:1,hint:'Классика'},
+{q:'Цвет неба днём?',options:['зелёный','синий','красный','жёлтый'],correct:1,hint:'Смотри в окно :)'}
+];const PASS_PCT=80;let picked=QUESTIONS,quizStart=null,finished=false;
+function renderQuiz(){const h=document.getElementById('quiz');h.innerHTML=picked.map((q,i)=>`<div class="card" data-index="${i}" style="margin:8px 0"><div><strong>${i+1}. ${q.q}</strong></div><div class="options" style="margin-top:6px">${q.options.map((opt,idx)=>`<label style="display:block;margin:4px 0"><input type="radio" name="q${i}" value="${idx}"> ${opt}</label>`).join('')}</div><div class="hint hidden note" style="margin-top:6px">${q.hint||''}</div></div>`).join('')}
+function formatDuration(ms){const s=Math.floor(ms/1000),m=Math.floor(s/60),sec=s%60;return`${m} мин ${String(sec).padStart(2,'0')} с`}
+async function sendResults(payload){const el=document.getElementById('sendStatus');try{el.textContent='Отправляю результаты...';const resp=await fetch('/.netlify/functions/sendResults',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await resp.json().catch(()=>({}));if(resp.ok&&data&&(data.ok||data.message)){el.textContent=data.message||'Письмо отправлено.'}else{el.textContent=`Ошибка: ${(data&&(data.code||data.details||data.error))||('HTTP '+resp.status)}`}}catch(e){console.error(e);el.textContent='Не удалось отправить результаты.'}}
+document.getElementById('btnStart').addEventListener('click',()=>{const fio=document.getElementById('fio').value.trim(),email=document.getElementById('email').value.trim();if(!fio||!email){alert('Введите ФИО и Email');return}document.getElementById('page-welcome').classList.add('hidden');document.getElementById('page-quiz').classList.remove('hidden');renderQuiz();quizStart=Date.now()});
+document.getElementById('btnFinish').addEventListener('click',()=>{if(finished)return;finished=true;let ok=0,wrong=0,skip=0;const quiz=document.getElementById('quiz');picked.forEach((q,i)=>{const labels=quiz.querySelectorAll('.card[data-index="'+i+'"] .options label');let chosen=-1;labels.forEach(l=>{const r=l.querySelector('input');if(r&&r.checked)chosen=parseInt(r.value,10)});if(chosen===-1){skip++}else if(chosen===q.correct){ok++}else{wrong++;labels.forEach(l=>{const r=l.querySelector('input');if(r&&r.checked)l.style.color='#dc2626'});const hint=quiz.querySelector('.card[data-index="'+i+'"] .hint');if(hint)hint.classList.remove('hidden')}});const total=picked.length,pctOk=Math.round(ok/total*100),pass=pctOk>=PASS_PCT,durationMs=quizStart?(Date.now()-quizStart):0;const box=document.getElementById('result');box.classList.remove('hidden');box.innerHTML=`<h3>Результат</h3><p><strong>${pctOk}%</strong> — ${pass?'тест сдан ✅':'тест не сдан ❌'}</p><ul class="note"><li>Правильно: ${ok} из ${total}</li><li>Неправильно: ${wrong}</li><li>Пропущено: ${skip}</li><li>Время: ${formatDuration(durationMs)}</li></ul>`;const payload={user:{name:document.getElementById('fio').value.trim(),phone:document.getElementById('phone').value.trim(),email:document.getElementById('email').value.trim()},duration_ms:durationMs,duration_human:formatDuration(durationMs),results:{correct:ok,incorrect:wrong,skipped:skip,total:total,percent:pctOk}};sendResults(payload)});
+</script>
+</body></html>
